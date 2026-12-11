@@ -63,3 +63,49 @@ test_that("labelled SPSS items can be reversed", {
                  "r (2 to 6)", fixed = TRUE)
   expect_equal(scores$r, true_r)
 })
+
+# --- Row alignment ---
+
+na_items <- range_items
+na_items[2, c("r_1", "r_2")] <- NA # excluded: 2 of 3 items missing
+na_items[7, "r_2"] <- NA
+na_items[3, "p_1"] <- NA
+na_items[5, c("p_1", "p_2", "p_3")] <- NA
+na_keys <- list(r = c("r_1", "r_2", "-r_3"), p = c("p_1", "p_2", "p_3"))
+score_na <- function(...) {
+  scoreItemsMulti(c("r", "p"), na_items, manual_keys = na_keys, min = 1, max = 7, ...)$scores
+}
+na_r <- cbind(na_items$r_1, na_items$r_2, 8 - na_items$r_3)
+na_p <- unname(as.matrix(na_items[c("p_1", "p_2", "p_3")]))
+
+test_that("scores are aligned and NA in place by default", {
+  scores <- score_na()
+  expect_equal(scores$r, replace(rowMeans(na_r, na.rm = TRUE), 2, NA))
+  expect_equal(scores$p, replace(rowMeans(na_p, na.rm = TRUE), 5, NA))
+})
+
+test_that("missing = FALSE gives NA for incomplete rows instead of dropping them", {
+  # r and p each have two incomplete rows, so this used to misalign silently
+  scores <- score_na(missing = FALSE)
+  expect_equal(scores$r, rowMeans(na_r))
+  expect_equal(scores$p, rowMeans(na_p))
+  expect_equal(which(is.na(scores$r)), c(2, 7))
+  expect_equal(which(is.na(scores$p)), c(3, 5))
+
+  none_complete <- na_items
+  none_complete$p_1 <- c(NA, 1, NA, 2, NA, 3, NA, 4)
+  none_complete$p_2 <- c(1, NA, 2, NA, 3, NA, 4, NA)
+  expect_error(
+    scoreItemsMulti("p", none_complete, manual_keys = na_keys["p"], missing = FALSE),
+    "No complete rows for scale 'p'"
+  )
+})
+
+test_that("totals = TRUE does not turn unanswered or excluded rows into 0", {
+  scores <- suppressWarnings(score_na(totals = TRUE)) # psych warns about totals
+  expect_equal(scores$r, replace(rowSums(na_r, na.rm = TRUE), 2, NA))
+  expect_equal(scores$p, replace(rowSums(na_p, na.rm = TRUE), 5, NA))
+
+  scores <- suppressWarnings(score_na(totals = TRUE, missing = FALSE))
+  expect_equal(scores$r, rowSums(na_r))
+})

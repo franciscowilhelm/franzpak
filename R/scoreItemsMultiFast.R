@@ -50,6 +50,8 @@
 #' `scoreFast`, but these can be overridden via `...`. With `missing = FALSE`, rows
 #' with any missing item on a scale are `NA` on that scale. Note that
 #' `psych::scoreFast` itself drops such rows, which would shift the remaining scores.
+#' With `totals = TRUE`, sums of rows with some missing items are too low; combine it
+#' with `missing = FALSE` to avoid this.
 #'
 #' Reversed items are recoded as `min + max - response`. If `min` or `max` is not
 #' supplied via `...`, the range observed in the scale's items is used and a

@@ -8,11 +8,17 @@
 #' @param manual_keys named list with manual keys, formatted like in [psych::scoreItems()].
 #' @param ... additional arguments to be passed to [psych::scoreItems()]. Supply `min`
 #'   and `max` (the lowest and highest possible response) if any items are reversed.
-#' @return a list object holding scale scores and other information.
+#' @return a list object holding scale scores and other information. The scores always
+#'   have one row per row of `dataframe`, in the same order; rows that cannot be scored
+#'   are `NA`.
 #' @export
 #' @details
 #' Note that, in line with the scoreItems function, scalenames is the first argument and data is the second argument.
 #' scoreItemsMulti always uses impute = "none" instead of the default impute="median" for [psych::scoreItems()].
+#'
+#' By default, rows are scored on their available items. With `missing = FALSE`, rows with
+#' any missing item on a scale are `NA` on that scale. With `totals = TRUE`, sums of rows
+#' with some missing items are too low; combine it with `missing = FALSE` to avoid this.
 #'
 #' Reversed items, whether detected automatically or set in `manual_keys`, are recoded
 #' as `min + max - response`. If `min` or `max` is not supplied via `...`, the range
@@ -142,9 +148,24 @@ scoreItemsMulti <- function(scalenames, dataframe, exclude = TRUE, manual_keys =
           subdf <- dataframe_exclude |> dplyr::select(starts_with(name))
         } else { subdf <- dataframe_items |> dplyr::select(starts_with(name)) }
         score_args <- list(...)
+        scored_items <- intersect(sub("^-", "", keys), names(subdf))
+        if (length(scored_items) == 0) scored_items <- names(subdf) # keys given as 1/-1
+
+        # With missing = FALSE, scoreItems drops incomplete rows, so scores would no
+        # longer line up with `dataframe`. Drop them here instead and put the scores
+        # back in their original rows below.
+        n_missing <- rowSums(is.na(subdf[scored_items]))
+        rows <- seq_len(nrow(subdf))
+        if (isFALSE(as.logical(score_args[["missing"]]))) {
+          rows <- which(n_missing == 0)
+          if (length(rows) == 0) {
+            stop(paste0("No complete rows for scale '", name, "', which `missing = FALSE` requires."), call. = FALSE)
+          }
+          subdf <- subdf[rows, , drop = FALSE]
+          score_args$missing <- TRUE
+        }
+
         if (any(grepl("^-", keys))) {
-          scored_items <- intersect(sub("^-", "", keys), names(subdf))
-          if (length(scored_items) == 0) scored_items <- names(subdf) # keys given as 1/-1
           filled <- .fill_response_range(subdf[scored_items], score_args, name)
           score_args <- filled$args
           observed_ranges <<- c(observed_ranges, filled$observed)
@@ -154,6 +175,18 @@ scoreItemsMulti <- function(scalenames, dataframe, exclude = TRUE, manual_keys =
           apply(out$scores, 2, function(a) {
             ifelse(is.nan(a), NA_real_, a)
           })
+        if (nrow(out$scores) != length(rows)) {
+          stop(paste0("psych::scoreItems returned ", nrow(out$scores), " scores for ", length(rows),
+                      " rows on scale '", name, "', so scores cannot be matched to rows."), call. = FALSE)
+        }
+        if (length(rows) < length(n_missing)) {
+          scores_aligned <- matrix(NA_real_, nrow = length(n_missing), ncol = ncol(out$scores),
+                                   dimnames = list(NULL, colnames(out$scores)))
+          scores_aligned[rows, ] <- out$scores
+          out$scores <- scores_aligned
+        }
+        # Rows without any answer have no score; totals = TRUE would give them 0
+        out$scores[n_missing == length(scored_items), ] <- NA_real_
         return(out)
       })
 

@@ -13,6 +13,10 @@
 * `scoreItemsMultiFast()` now applies `exclude = TRUE` to each scale separately.
   Previously, excluding a row on one scale also removed its answers from other
   scales in the same call that share items (e.g. a subscale and its total scale).
+* `scoreItemsMulti()` now keeps scores aligned with the input rows when called with
+  `missing = FALSE`, giving `NA` for incomplete rows instead of dropping them. With
+  `totals = TRUE`, rows without any answer, including excluded rows, are `NA`
+  instead of 0. Results with default settings are unchanged.
 * `scoreItemsMulti()` and `scoreItemsMultiFast()` now warn if a scale has reversed
   items and `min` or `max` is not supplied. For `scoreItemsMulti()`, this includes
   automatically reversed items. Items are then recoded using the observed range,

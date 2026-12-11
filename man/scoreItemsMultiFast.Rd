@@ -72,6 +72,8 @@ imputation) and \code{totals = FALSE} (calculates mean scores) as defaults passe
 \code{scoreFast}, but these can be overridden via \code{...}. With \code{missing = FALSE}, rows
 with any missing item on a scale are \code{NA} on that scale. Note that
 \code{psych::scoreFast} itself drops such rows, which would shift the remaining scores.
+With \code{totals = TRUE}, sums of rows with some missing items are too low; combine it
+with \code{missing = FALSE} to avoid this.
 
 Reversed items are recoded as \code{min + max - response}. If \code{min} or \code{max} is not
 supplied via \code{...}, the range observed in the scale's items is used and a
