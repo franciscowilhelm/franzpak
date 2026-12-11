@@ -1,6 +1,6 @@
 # scoreItemsMulti
 scalenames <- c("firstscale", "secondscale")
-scoreItemsMulti(scalenames, mc_items) # automatically detect reverse coded items
+scoreItemsMulti(scalenames, mc_items, min = -4, max = 4) # automatically detect reverse coded items
 # manually reverse items
 scoreItemsMulti(scalenames, mc_items,
                 manual_keys = list(
@@ -11,7 +11,8 @@ scoreItemsMulti(scalenames, mc_items,
                     "secondscale_4",
                     "-secondscale_5"
                   )
-                ))
+                ),
+                min = -4, max = 4)
 
 
 # cortable_multilevel

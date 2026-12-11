@@ -1,3 +1,27 @@
+# franzpak 0.4.1.9000
+
+* `scoreItemsMultiFast()` now always returns one score per input row, in the
+  original order. Previously, rows with missing items (including those blanked by
+  `exclude = TRUE`) were dropped separately for each scale. If several scales lost
+  the same number of rows, **scores were silently assigned to the wrong rows**;
+  otherwise an error usually occurred. Scores computed from data with missing
+  items should be recomputed.
+* `scoreItemsMultiFast()` now scores rows on their available items by default
+  (`missing = TRUE`). With `missing = FALSE`, incomplete rows are `NA`.
+* `scoreItemsMultiFast()` now returns a single score for a data frame with one row,
+  rather than one value per item.
+* `scoreItemsMultiFast()` now applies `exclude = TRUE` to each scale separately.
+  Previously, excluding a row on one scale also removed its answers from other
+  scales in the same call that share items (e.g. a subscale and its total scale).
+* `scoreItemsMulti()` now keeps scores aligned with the input rows when called with
+  `missing = FALSE`, giving `NA` for incomplete rows instead of dropping them. With
+  `totals = TRUE`, rows without any answer, including excluded rows, are `NA`
+  instead of 0. Results with default settings are unchanged.
+* `scoreItemsMulti()` and `scoreItemsMultiFast()` now warn if a scale has reversed
+  items and `min` or `max` is not supplied. For `scoreItemsMulti()`, this includes
+  automatically reversed items. Items are then recoded using the observed range,
+  which gives wrong scores if an endpoint of the response scale was never chosen.
+
 # franzpak 0.4.1
 
 * `RSA_mplus()` is deprecated in franzpak and now forwards to the canonical

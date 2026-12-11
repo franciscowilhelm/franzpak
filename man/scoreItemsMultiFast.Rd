@@ -26,13 +26,17 @@ by \code{.} or \verb{_}) and assumes \strong{no items are reverse-coded}.}
 
 \item{exclude}{Boolean indicating whether to exclude participant responses where
 more than 1/3 of a scale's items (as determined by the keys used) are NA.
+This is decided separately for each scale, also if scales share items.
 Defaults to TRUE.}
 
-\item{...}{additional arguments to be passed to \code{\link[psych:scoreFast]{psych::scoreFast()}}.}
+\item{...}{additional arguments to be passed to \code{\link[psych:scoreFast]{psych::scoreFast()}}. Supply \code{min}
+and \code{max} (the lowest and highest possible response) if any items are reversed.}
 }
 \value{
 a list object holding:
-\item{scores}{A dataframe containing the mean score for each scale.}
+\item{scores}{A dataframe containing the mean score for each scale. It always
+has one row per row of \code{dataframe}, in the same order; rows that cannot
+be scored are \code{NA}.}
 \item{negative_index}{A list indicating which items (by position within the
 key list for that scale) were treated as reversed. This is based on
 the provided \code{manual_keys} if supplied, otherwise all are \code{FALSE}.}
@@ -63,8 +67,19 @@ it would look for items like \code{myScale.1}, \code{myScale_A}, etc.
 \item If no items matching the naming convention are found for a given scale, an error occurs.
 }
 
-It uses \code{missing = FALSE} (no imputation) and \code{totals = FALSE} (calculates mean scores)
-as defaults passed to \code{scoreFast}, but these can be overridden via \code{...}.
+It uses \code{missing = TRUE} (score each row on its available items, without
+imputation) and \code{totals = FALSE} (calculates mean scores) as defaults passed to
+\code{scoreFast}, but these can be overridden via \code{...}. With \code{missing = FALSE}, rows
+with any missing item on a scale are \code{NA} on that scale. Note that
+\code{psych::scoreFast} itself drops such rows, which would shift the remaining scores.
+With \code{totals = TRUE}, sums of rows with some missing items are too low; combine it
+with \code{missing = FALSE} to avoid this.
+
+Reversed items are recoded as \code{min + max - response}. If \code{min} or \code{max} is not
+supplied via \code{...}, the range observed in the scale's items is used and a
+\strong{warning} is issued, because scores are wrong if an endpoint of the response
+scale was never chosen. \code{min} and \code{max} apply to all scales in a call, so if
+reversed items differ in their response range, score those scales in separate calls.
 }
 \examples{
 # Create some dummy data
@@ -73,9 +88,9 @@ mc_items_fast <- data.frame(
  firstscale.1 = sample(1:5, 20, replace = TRUE),
  firstscale.2 = sample(1:5, 20, replace = TRUE),
  firstscale_3r = sample(1:5, 20, replace = TRUE), # conceptually reversed
- secondscale_1 = sample(1:7, 20, replace = TRUE),
- secondscale_2r = sample(1:7, 20, replace = TRUE), # conceptually reversed
- secondscale_3 = sample(1:7, 20, replace = TRUE),
+ secondscale_1 = sample(1:5, 20, replace = TRUE),
+ secondscale_2r = sample(1:5, 20, replace = TRUE), # conceptually reversed
+ secondscale_3 = sample(1:5, 20, replace = TRUE),
  unrelated_item = rnorm(20)
 )
 # Add some NAs to test exclude
@@ -94,7 +109,8 @@ scored_data_manual <- scoreItemsMultiFast(
   scalenames = scalenames_fast,
   dataframe = mc_items_fast,
   manual_keys = manual_keys_fast,
-  exclude = TRUE
+  exclude = TRUE,
+  min = 1, max = 5 # response range, needed to reverse items correctly
 )
 
 print("Scores (Manual Keys, exclude = TRUE):")
