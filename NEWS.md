@@ -1,22 +1,30 @@
-# franzpak 0.4.1.9000
+# franzpak 0.4.2
+
+This release fixes a bug in `scoreItemsMultiFast()` that could assign scale scores
+to the wrong rows. If you used it on data with missing items, please update and
+recompute the scores. `scoreItemsMulti()` was not affected with default settings.
+
+## Bug fixes
 
 * `scoreItemsMultiFast()` now always returns one score per input row, in the
   original order. Previously, rows with missing items (including those blanked by
   `exclude = TRUE`) were dropped separately for each scale. If several scales lost
   the same number of rows, **scores were silently assigned to the wrong rows**;
-  otherwise an error usually occurred. Scores computed from data with missing
-  items should be recomputed.
-* `scoreItemsMultiFast()` now scores rows on their available items by default
-  (`missing = TRUE`). With `missing = FALSE`, incomplete rows are `NA`.
-* `scoreItemsMultiFast()` now returns a single score for a data frame with one row,
-  rather than one value per item.
+  otherwise an error usually occurred.
 * `scoreItemsMultiFast()` now applies `exclude = TRUE` to each scale separately.
   Previously, excluding a row on one scale also removed its answers from other
   scales in the same call that share items (e.g. a subscale and its total scale).
+* `scoreItemsMultiFast()` now returns a single score for a data frame with one row,
+  rather than one value per item.
 * `scoreItemsMulti()` now keeps scores aligned with the input rows when called with
   `missing = FALSE`, giving `NA` for incomplete rows instead of dropping them. With
   `totals = TRUE`, rows without any answer, including excluded rows, are `NA`
-  instead of 0. Results with default settings are unchanged.
+  instead of 0.
+
+## Changes in behaviour
+
+* `scoreItemsMultiFast()` now scores rows on their available items by default
+  (`missing = TRUE`). With `missing = FALSE`, incomplete rows are `NA`.
 * `scoreItemsMulti()` and `scoreItemsMultiFast()` now warn if a scale has reversed
   items and `min` or `max` is not supplied. For `scoreItemsMulti()`, this includes
   automatically reversed items. Items are then recoded using the observed range,
