@@ -10,6 +10,12 @@
   (`missing = TRUE`). With `missing = FALSE`, incomplete rows are `NA`.
 * `scoreItemsMultiFast()` now returns a single score for a data frame with one row,
   rather than one value per item.
+* `scoreItemsMultiFast()` now applies `exclude = TRUE` to each scale separately.
+  Previously, excluding a row on one scale also removed its answers from other
+  scales in the same call that share items (e.g. a subscale and its total scale).
+* `scoreItemsMultiFast()` now warns if a scale has reversed items and `min` or `max`
+  is not supplied. Items are then recoded using the observed range, which gives
+  wrong scores if an endpoint of the response scale was never chosen.
 
 # franzpak 0.4.1
 

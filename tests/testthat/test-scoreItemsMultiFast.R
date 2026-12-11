@@ -6,9 +6,9 @@ mc_items_fast <- data.frame(
   firstscale.1 = sample(1:5, 20, replace = TRUE),
   firstscale.2 = sample(1:5, 20, replace = TRUE),
   firstscale_3r = sample(1:5, 20, replace = TRUE), # conceptually reversed
-  secondscale_1 = sample(1:7, 20, replace = TRUE),
-  secondscale_2r = sample(1:7, 20, replace = TRUE), # conceptually reversed
-  secondscale_3 = sample(1:7, 20, replace = TRUE),
+  secondscale_1 = sample(1:5, 20, replace = TRUE),
+  secondscale_2r = sample(1:5, 20, replace = TRUE), # conceptually reversed
+  secondscale_3 = sample(1:5, 20, replace = TRUE),
   unrelated_item = rnorm(20)
 )
 # Add some NAs to test exclude
@@ -28,7 +28,8 @@ scored_data_manual <- scoreItemsMultiFast(
   scalenames = scalenames_fast,
   dataframe = mc_items_fast,
   manual_keys = manual_keys_fast,
-  exclude = TRUE
+  exclude = TRUE,
+  min = 1, max = 5
 )
 
 print("--- Results with Manual Keys ---")
@@ -150,4 +151,41 @@ test_that("tibbles and custom row names are supported", {
   d <- align_items
   row.names(d) <- letters[1:6]
   expect_equal(row.names(align_score(d)), letters[1:6])
+})
+
+# --- Shared items ---
+
+test_that("exclusion on one scale does not affect scales sharing its items", {
+  d <- data.frame(
+    x_1 = c(NA, 2, 3), x_2 = c(NA, 2, 4), x_3 = c(5, 2, 1),
+    x_4 = c(4, 1, 2), x_5 = c(4, 2, 3), x_6 = c(4, 3, 1)
+  )
+  keys <- list(sub = paste0("x_", 1:3), total = paste0("x_", 1:6))
+  expected <- data.frame(sub = c(NA, 2, 8 / 3), total = c(17 / 4, 2, 14 / 6))
+  # row 1 misses 2 of 3 subscale items, but only 2 of 6 items of the total scale
+  expect_equal(scoreItemsMultiFast(c("sub", "total"), d, keys)$scores, expected)
+  expect_equal(scoreItemsMultiFast(c("total", "sub"), d, keys)$scores, expected[c("total", "sub")])
+})
+
+# --- Response range for reversed items ---
+
+test_that("reversed items without min and max give one warning naming the range used", {
+  d <- data.frame(r_1 = c(2, 3, 4), r_2 = c(4, 3, 2), s_1 = c(1, 2, 3), s_2 = c(3, 3, 1),
+                  p_1 = c(1, 2, 3), p_2 = c(1, 2, 3))
+  keys <- list(r = c("r_1", "-r_2"), s = c("s_1", "-s_2"), p = c("p_1", "p_2"))
+  score <- function(scales = names(keys), ...) {
+    scoreItemsMultiFast(scales, d, manual_keys = keys[scales], ...)$scores
+  }
+
+  w <- testthat::capture_warnings(scores <- score())
+  expect_length(w, 1)
+  expect_match(w, "r (2 to 4), s (1 to 3).", fixed = TRUE)
+  expect_equal(scores$r, c(2, 3, 4))
+
+  expect_warning(scores <- score("r", min = 1), "r (1 to 4)", fixed = TRUE)
+  expect_equal(scores$r, c(1.5, 2.5, 3.5))
+
+  expect_no_warning(scores <- score(min = 1, max = 7))
+  expect_equal(scores$r, c(3, 4, 5))
+  expect_no_warning(score("p"))
 })

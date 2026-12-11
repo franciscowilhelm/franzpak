@@ -17,8 +17,10 @@
 #'   by `.` or `_`) and assumes **no items are reverse-coded**.
 #' @param exclude Boolean indicating whether to exclude participant responses where
 #'   more than 1/3 of a scale's items (as determined by the keys used) are NA.
+#'   This is decided separately for each scale, also if scales share items.
 #'   Defaults to TRUE.
-#' @param ... additional arguments to be passed to [psych::scoreFast()].
+#' @param ... additional arguments to be passed to [psych::scoreFast()]. Supply `min`
+#'   and `max` (the lowest and highest possible response) if any items are reversed.
 #' @return a list object holding:
 #'   \item{scores}{A dataframe containing the mean score for each scale. It always
 #'         has one row per row of `dataframe`, in the same order; rows that cannot
@@ -49,9 +51,11 @@
 #' with any missing item on a scale are `NA` on that scale. Note that
 #' `psych::scoreFast` itself drops such rows, which would shift the remaining scores.
 #'
-#' Reversed items are recoded using the range observed in the data unless `min` and
-#' `max` are supplied via `...`. Supply them if not all response options may occur,
-#' which is especially likely with few observations.
+#' Reversed items are recoded as `min + max - response`. If `min` or `max` is not
+#' supplied via `...`, the range observed in the scale's items is used and a
+#' **warning** is issued, because scores are wrong if an endpoint of the response
+#' scale was never chosen. `min` and `max` apply to all scales in a call, so score
+#' scales with different response ranges in separate calls.
 #'
 #' @examples
 #' # Create some dummy data
@@ -60,9 +64,9 @@
 #'  firstscale.1 = sample(1:5, 20, replace = TRUE),
 #'  firstscale.2 = sample(1:5, 20, replace = TRUE),
 #'  firstscale_3r = sample(1:5, 20, replace = TRUE), # conceptually reversed
-#'  secondscale_1 = sample(1:7, 20, replace = TRUE),
-#'  secondscale_2r = sample(1:7, 20, replace = TRUE), # conceptually reversed
-#'  secondscale_3 = sample(1:7, 20, replace = TRUE),
+#'  secondscale_1 = sample(1:5, 20, replace = TRUE),
+#'  secondscale_2r = sample(1:5, 20, replace = TRUE), # conceptually reversed
+#'  secondscale_3 = sample(1:5, 20, replace = TRUE),
 #'  unrelated_item = rnorm(20)
 #' )
 #' # Add some NAs to test exclude
@@ -81,7 +85,8 @@
 #'   scalenames = scalenames_fast,
 #'   dataframe = mc_items_fast,
 #'   manual_keys = manual_keys_fast,
-#'   exclude = TRUE
+#'   exclude = TRUE,
+#'   min = 1, max = 5 # response range, needed to reverse items correctly
 #' )
 #'
 #' print("Scores (Manual Keys, exclude = TRUE):")
@@ -244,41 +249,17 @@ scoreItemsMultiFast <- function(scalenames, dataframe, manual_keys = NULL, exclu
 
 
   # --- Handle Exclusions ---
-  exclude_helper <- function(scale_items, n_total_items) {
+  # Applied to each scale's own copy of its items in the scoring loop, so that
+  # excluding a row on one scale does not affect other scales using the same items.
+  exclude_helper <- function(scale_items) {
     # scale_items: dataframe with only items for this scale for all participants
-    # n_total_items: the total number of items belonging to this scale (from keys_list)
-    if (n_total_items == 0) return(scale_items) # Avoid division by zero if scale had no items (though should error earlier)
-    max_na <- n_total_items / 3
-    real_na <- apply(scale_items, 1, function(x) sum(is.na(x)))
-    index_na <- (real_na > max_na)
-    scale_items[index_na, ] <- NA
+    max_na <- ncol(scale_items) / 3
+    scale_items[rowSums(is.na(scale_items)) > max_na, ] <- NA
     return(scale_items)
   }
 
-  if (exclude) {
-    dataframe_processed <- dataframe_items # Start with selected items
-    for (scale_name in scalenames) {
-      key_items_for_scale <- keys_list[[scale_name]]
-      key_items_cleaned <- stringr::str_remove(key_items_for_scale, "^-")
-      n_items <- length(key_items_for_scale)
-
-      # Select the columns for the current scale *from the already subsetted dataframe_items*
-      # Handle cases where a scale might have 0 items (should have errored before, but safer)
-      if (n_items > 0 && length(key_items_cleaned) > 0 && all(key_items_cleaned %in% names(dataframe_processed))) {
-        current_scale_data <- dataframe_processed[, key_items_cleaned, drop = FALSE]
-        # Apply exclusion NAs based on the total number of items for this scale
-        excluded_data <- exclude_helper(current_scale_data, n_items)
-        # Put the potentially NA'd data back into the processed dataframe
-        dataframe_processed[, key_items_cleaned] <- excluded_data
-      } else if (n_items > 0) {
-        # This case indicates an internal logic error if items were supposedly found but aren't in dataframe_processed
-        warning(paste("Skipping exclusion for scale", scale_name, "due to item inconsistency."), call.=FALSE)
-      } # If n_items is 0, do nothing.
-    }
-  } else {
-    dataframe_processed <- dataframe_items # Use items as is if exclude is FALSE
-  }
-
+  # Scales with reversed items that were recoded using an observed range
+  observed_ranges <- character()
 
   # --- Scoring Loop using scoreFast ---
   list_scored <-
@@ -286,18 +267,18 @@ scoreItemsMultiFast <- function(scalenames, dataframe, manual_keys = NULL, exclu
       keys <- keys_list[[name]] # These keys contain "-" prefix if manual_keys were used
       key_items_cleaned <- stringr::str_remove(keys, "^-")
 
-      # Select data from the *potentially modified* dataframe_processed
       # Handle case where key_items_cleaned might be empty (should not happen if checks passed)
-      if (length(key_items_cleaned) == 0 || !all(key_items_cleaned %in% names(dataframe_processed))) {
+      if (length(key_items_cleaned) == 0 || !all(key_items_cleaned %in% names(dataframe_items))) {
         warning(paste("Cannot score scale '", name, "' as no valid items were found or selected."), call. = FALSE)
         # Return a data frame of NAs with the correct number of rows
-        out_df <- data.frame(matrix(NA_real_, nrow = nrow(dataframe_processed), ncol = 1))
+        out_df <- data.frame(matrix(NA_real_, nrow = nrow(dataframe_items), ncol = 1))
         colnames(out_df) <- name
         return(out_df)
       }
       # keys need to be input as list
       keys <- list(keys)
-      subdf <- dataframe_processed[, key_items_cleaned, drop = FALSE]
+      subdf <- dataframe_items[, key_items_cleaned, drop = FALSE]
+      if (exclude) subdf <- exclude_helper(subdf)
 
       # Use scoreFast - default to mean scores of the available items, no imputation
       # Allow overrides via ...
@@ -337,6 +318,14 @@ scoreItemsMultiFast <- function(scalenames, dataframe, manual_keys = NULL, exclu
 
         # Catch potential errors from scoreFast (e.g., non-numeric data)
         out_scores <- tryCatch({
+          # Reversing needs the response range. Fall back to the observed range, as
+          # scoreFast does, but record it for the warning below.
+          if (any(negative_index[[name]]) && (is.null(score_args[["min"]]) || is.null(score_args[["max"]]))) {
+            observed <- range(as.matrix(score_args$items), na.rm = TRUE)
+            if (is.null(score_args[["min"]])) score_args$min <- observed[1]
+            if (is.null(score_args[["max"]])) score_args$max <- observed[2]
+            observed_ranges[name] <<- paste0(score_args$min, " to ", score_args$max)
+          }
           do.call(psych::scoreFast, score_args)
         }, error = function(e) {
           warning(paste("Error scoring scale '", name, "': ", e$message), call. = FALSE)
@@ -358,6 +347,14 @@ scoreItemsMultiFast <- function(scalenames, dataframe, manual_keys = NULL, exclu
       if (.row_names_info(subdf) > 0) row.names(out_df) <- row.names(subdf)
       return(out_df)
     })
+
+  if (length(observed_ranges) > 0) {
+    warning("`min` and/or `max` not provided. Reversed items were recoded using the range observed in the data: ",
+            paste0(names(observed_ranges), " (", observed_ranges, ")", collapse = ", "),
+            ".\nScores are wrong if this is not the full response range. Please provide `min` and `max`, ",
+            "e.g. `min = 1, max = 5`. Score scales with different response ranges in separate calls.",
+            call. = FALSE)
+  }
 
   # --- Aggregate Results ---
   # Combine the resulting single-column data frames
