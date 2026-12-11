@@ -32,7 +32,9 @@ Defaults to TRUE.}
 }
 \value{
 a list object holding:
-\item{scores}{A dataframe containing the mean score for each scale.}
+\item{scores}{A dataframe containing the mean score for each scale. It always
+has one row per row of \code{dataframe}, in the same order; rows that cannot
+be scored are \code{NA}.}
 \item{negative_index}{A list indicating which items (by position within the
 key list for that scale) were treated as reversed. This is based on
 the provided \code{manual_keys} if supplied, otherwise all are \code{FALSE}.}
@@ -63,8 +65,15 @@ it would look for items like \code{myScale.1}, \code{myScale_A}, etc.
 \item If no items matching the naming convention are found for a given scale, an error occurs.
 }
 
-It uses \code{missing = FALSE} (no imputation) and \code{totals = FALSE} (calculates mean scores)
-as defaults passed to \code{scoreFast}, but these can be overridden via \code{...}.
+It uses \code{missing = TRUE} (score each row on its available items, without
+imputation) and \code{totals = FALSE} (calculates mean scores) as defaults passed to
+\code{scoreFast}, but these can be overridden via \code{...}. With \code{missing = FALSE}, rows
+with any missing item on a scale are \code{NA} on that scale. Note that
+\code{psych::scoreFast} itself drops such rows, which would shift the remaining scores.
+
+Reversed items are recoded using the range observed in the data unless \code{min} and
+\code{max} are supplied via \code{...}. Supply them if not all response options may occur,
+which is especially likely with few observations.
 }
 \examples{
 # Create some dummy data

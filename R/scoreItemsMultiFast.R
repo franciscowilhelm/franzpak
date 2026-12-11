@@ -20,7 +20,9 @@
 #'   Defaults to TRUE.
 #' @param ... additional arguments to be passed to [psych::scoreFast()].
 #' @return a list object holding:
-#'   \item{scores}{A dataframe containing the mean score for each scale.}
+#'   \item{scores}{A dataframe containing the mean score for each scale. It always
+#'         has one row per row of `dataframe`, in the same order; rows that cannot
+#'         be scored are `NA`.}
 #'   \item{negative_index}{A list indicating which items (by position within the
 #'         key list for that scale) were treated as reversed. This is based on
 #'         the provided `manual_keys` if supplied, otherwise all are `FALSE`.}
@@ -41,8 +43,15 @@
 #'   * It assumes **none** of these automatically identified items are reverse-coded.
 #'   * If no items matching the naming convention are found for a given scale, an error occurs.
 #'
-#' It uses `missing = FALSE` (no imputation) and `totals = FALSE` (calculates mean scores)
-#' as defaults passed to `scoreFast`, but these can be overridden via `...`.
+#' It uses `missing = TRUE` (score each row on its available items, without
+#' imputation) and `totals = FALSE` (calculates mean scores) as defaults passed to
+#' `scoreFast`, but these can be overridden via `...`. With `missing = FALSE`, rows
+#' with any missing item on a scale are `NA` on that scale. Note that
+#' `psych::scoreFast` itself drops such rows, which would shift the remaining scores.
+#'
+#' Reversed items are recoded using the range observed in the data unless `min` and
+#' `max` are supplied via `...`. Supply them if not all response options may occur,
+#' which is especially likely with few observations.
 #'
 #' @examples
 #' # Create some dummy data
@@ -290,10 +299,10 @@ scoreItemsMultiFast <- function(scalenames, dataframe, manual_keys = NULL, exclu
       keys <- list(keys)
       subdf <- dataframe_processed[, key_items_cleaned, drop = FALSE]
 
-      # Use scoreFast - default to mean scores, no imputation
+      # Use scoreFast - default to mean scores of the available items, no imputation
       # Allow overrides via ...
       # Pass the original 'keys' vector which includes "-" if appropriate
-      score_args <- list(keys = keys, items = subdf, totals = FALSE, missing = FALSE)
+      score_args <- list(keys = keys, totals = FALSE, missing = TRUE)
       passed_args <- list(...)
       # Check for conflicts (e.g. user passing 'keys' or 'items' in ...)
       if (any(names(passed_args) %in% c("keys", "items"))) {
@@ -302,22 +311,52 @@ scoreItemsMultiFast <- function(scalenames, dataframe, manual_keys = NULL, exclu
       }
       score_args <- utils::modifyList(score_args, passed_args) # passed args override defaults
 
-      # Catch potential errors from scoreFast (e.g., non-numeric data)
-      out_scores <- tryCatch({
-        do.call(psych::scoreFast, score_args)
-      }, error = function(e) {
-        warning(paste("Error scoring scale '", name, "': ", e$message), call. = FALSE)
-        # Return NA scores on error
-        matrix(NA_real_, nrow = nrow(subdf), ncol = 1)
-      })
-
-
-      # scoreFast returns a matrix/vector; ensure it's a matrix/df column
-      if (is.vector(out_scores)) {
-        out_scores <- matrix(out_scores, ncol = 1)
+      # Decide here which rows are scored and put the scores back in their original
+      # rows below. scoreFast must not do this itself: with missing = FALSE it drops
+      # incomplete rows, so scores would no longer line up with `dataframe`. Rows
+      # without any answer are left out too, as totals = TRUE would score them 0.
+      n_missing <- rowSums(is.na(subdf))
+      scorable <- if (isTRUE(score_args$missing)) {
+        which(n_missing < ncol(subdf))
+      } else {
+        which(n_missing == 0)
       }
-      colnames(out_scores) <- name # Name the column appropriately
-      return(as.data.frame(out_scores)) # Return as data frame column
+      scores_aligned <- rep(NA_real_, nrow(subdf))
+
+      if (length(scorable) == 0) {
+        warning(paste0("No rows with sufficient data for scale '", name, "'. All scores are NA."), call. = FALSE)
+      } else {
+        rows <- scorable
+        if (length(rows) == 1) {
+          # scoreFast returns one value per item for a single row, so score it twice
+          # and keep the first. Items have no variance then and must not be deleted.
+          rows <- rep(rows, 2)
+          score_args$delete <- FALSE
+        }
+        score_args$items <- subdf[rows, , drop = FALSE]
+
+        # Catch potential errors from scoreFast (e.g., non-numeric data)
+        out_scores <- tryCatch({
+          do.call(psych::scoreFast, score_args)
+        }, error = function(e) {
+          warning(paste("Error scoring scale '", name, "': ", e$message), call. = FALSE)
+          # Return NA scores on error
+          rep(NA_real_, length(rows))
+        })
+
+        if (length(out_scores) != length(rows)) {
+          stop(paste0("psych::scoreFast returned ", length(out_scores), " scores for ", length(rows),
+                      " rows on scale '", name, "', so scores cannot be matched to rows."), call. = FALSE)
+        }
+        scores_aligned[scorable] <- as.vector(out_scores)[seq_along(scorable)]
+        scores_aligned[is.nan(scores_aligned)] <- NA_real_
+      }
+
+      out_df <- data.frame(scores_aligned)
+      names(out_df) <- name # Name the column appropriately
+      # Keep non-automatic row names of the input
+      if (.row_names_info(subdf) > 0) row.names(out_df) <- row.names(subdf)
+      return(out_df)
     })
 
   # --- Aggregate Results ---

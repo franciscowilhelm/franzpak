@@ -1,3 +1,16 @@
+# franzpak 0.4.1.9000
+
+* `scoreItemsMultiFast()` now always returns one score per input row, in the
+  original order. Previously, rows with missing items (including those blanked by
+  `exclude = TRUE`) were dropped separately for each scale. If several scales lost
+  the same number of rows, **scores were silently assigned to the wrong rows**;
+  otherwise an error usually occurred. Scores computed from data with missing
+  items should be recomputed.
+* `scoreItemsMultiFast()` now scores rows on their available items by default
+  (`missing = TRUE`). With `missing = FALSE`, incomplete rows are `NA`.
+* `scoreItemsMultiFast()` now returns a single score for a data frame with one row,
+  rather than one value per item.
+
 # franzpak 0.4.1
 
 * `RSA_mplus()` is deprecated in franzpak and now forwards to the canonical

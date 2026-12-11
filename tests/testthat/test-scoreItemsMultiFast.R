@@ -69,3 +69,85 @@ print("Scores (Auto Keys, exclude = FALSE):")
 print(scored_data_auto_noexclude$scores)
 # Expected: P1 firstscale score calculated based on the single non-NA item (firstscale_3r), NOT reversed.
 
+
+# --- Row alignment ---
+
+align_items <- data.frame(
+  a_1 = c(1, 2, 3, 4, 5, 1), a_2 = c(1, 2, 3, 4, 5, 2), a_3 = c(1, NA, 3, 4, 5, 3),
+  b_1 = c(5, 4, 3, 2, 1, 2), b_2 = c(5, 4, NA, 2, 1, 3), b_3 = c(5, 4, 3, 2, 1, 4),
+  c_1 = c(1, 2, 3, 4, 5, 5), c_2 = c(1, 2, 3, 4, 5, 4), c_3 = c(1, 2, 3, 4, 5, 3)
+)
+align_keys <- list(
+  a = c("a_1", "a_2", "a_3"),
+  b = c("b_1", "b_2", "b_3"),
+  c = c("c_1", "c_2", "c_3")
+)
+align_score <- function(data, scales = c("a", "b", "c"), ...) {
+  scoreItemsMultiFast(scales, data, manual_keys = align_keys[scales], ...)$scores
+}
+
+test_that("scores stay aligned when scales miss items in different rows", {
+  # a and b each have one incomplete row, so both used to lose one row silently
+  expect_equal(
+    align_score(align_items, c("a", "b")),
+    data.frame(a = c(1, 2, 3, 4, 5, 2), b = c(5, 4, 3, 2, 1, 3))
+  )
+  # c is complete, so the number of incomplete rows differs between scales
+  expect_equal(align_score(align_items)$c, c(1, 2, 3, 4, 5, 4))
+})
+
+test_that("excluded and unanswered rows are NA in place", {
+  d <- align_items
+  d[4, c("a_1", "a_2")] <- NA
+  d[5, c("b_1", "b_2", "b_3")] <- NA
+  expected <- data.frame(
+    a = c(1, 2, 3, NA, 5, 2), b = c(5, 4, 3, 2, NA, 3), c = c(1, 2, 3, 4, 5, 4)
+  )
+  scores <- align_score(d)
+  expect_equal(scores, expected)
+  expect_false(any(vapply(scores, function(x) any(is.nan(x)), logical(1))))
+  # without exclusion, the one remaining item is used
+  expect_equal(align_score(d, exclude = FALSE)$a[4], 4)
+  # sums must not turn missing people into 0
+  expect_equal(align_score(d, totals = TRUE)$a[4], NA_real_)
+  expect_equal(align_score(d, totals = TRUE)$c, expected$c * 3)
+})
+
+test_that("missing = FALSE gives NA for incomplete rows instead of dropping them", {
+  expect_equal(
+    align_score(align_items, missing = FALSE),
+    data.frame(a = c(1, NA, 3, 4, 5, 2), b = c(5, 4, NA, 2, 1, 3), c = c(1, 2, 3, 4, 5, 4))
+  )
+})
+
+test_that("a single row yields a single score", {
+  expect_equal(align_score(align_items[6, ], c("a", "b")),
+               data.frame(a = 2, b = 3, row.names = "6"))
+  # only one scorable row among several
+  d <- align_items
+  d[-3, c("a_1", "a_2", "a_3")] <- NA
+  expect_equal(align_score(d, "a")$a, c(NA, NA, 3, NA, NA, NA))
+})
+
+test_that("reverse-keyed scales with missing items match manual scoring", {
+  d <- align_items
+  d$a_2 <- 6 - d$a_2
+  scores <- scoreItemsMultiFast(
+    "a", d, manual_keys = list(a = c("a_1", "-a_2", "a_3")), min = 1, max = 5
+  )$scores
+  expect_equal(scores$a, c(1, 2, 3, 4, 5, 2))
+})
+
+test_that("a scale without any answers is NA with a warning", {
+  d <- align_items
+  d[c("a_1", "a_2", "a_3")] <- NA_real_
+  expect_warning(scores <- align_score(d, c("a", "c")), "No rows with sufficient data")
+  expect_equal(scores, data.frame(a = rep(NA_real_, 6), c = c(1, 2, 3, 4, 5, 4)))
+})
+
+test_that("tibbles and custom row names are supported", {
+  expect_equal(align_score(tibble::as_tibble(align_items))$a, c(1, 2, 3, 4, 5, 2))
+  d <- align_items
+  row.names(d) <- letters[1:6]
+  expect_equal(row.names(align_score(d)), letters[1:6])
+})
