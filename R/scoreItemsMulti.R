@@ -6,15 +6,24 @@
 #' @param dataframe dataframe holding the items to be scored
 #' @param exclude Boolean indicating whether to exclude participant responses where more than 1/3 of a scale are NA.
 #' @param manual_keys named list with manual keys, formatted like in [psych::scoreItems()].
-#' @param ... additional arguments to be passed to [psych::scoreItems()].
+#' @param ... additional arguments to be passed to [psych::scoreItems()]. Supply `min`
+#'   and `max` (the lowest and highest possible response) if any items are reversed.
 #' @return a list object holding scale scores and other information.
 #' @export
 #' @details
 #' Note that, in line with the scoreItems function, scalenames is the first argument and data is the second argument.
 #' scoreItemsMulti always uses impute = "none" instead of the default impute="median" for [psych::scoreItems()].
+#'
+#' Reversed items, whether detected automatically or set in `manual_keys`, are recoded
+#' as `min + max - response`. If `min` or `max` is not supplied via `...`, the range
+#' observed in the scale's items is used and a **warning** is issued, because scores are
+#' wrong if an endpoint of the response scale was never chosen. `min` and `max` apply to
+#' all scales in a call, so if reversed items differ in their response range, score those
+#' scales in separate calls.
 #' @examples
 #' scalenames <- c("firstscale", "secondscale")
-#' scoreItemsMulti(scalenames, mc_items) # automatically detect reverse coded items
+#' # automatically detect reverse coded items; min and max give the response range
+#' scoreItemsMulti(scalenames, mc_items, min = -4, max = 4)
 #' # manually reverse items
 #' scoreItemsMulti(scalenames, mc_items,
 #'                 manual_keys = list(
@@ -25,7 +34,8 @@
 #'                     "secondscale_4",
 #'                     "-secondscale_5"
 #'                   )
-#'                 ))
+#'                 ),
+#'                 min = -4, max = 4)
 
 scoreItemsMulti <- function(scalenames, dataframe, exclude = TRUE, manual_keys = NULL, ...) {
 
@@ -122,19 +132,32 @@ scoreItemsMulti <- function(scalenames, dataframe, exclude = TRUE, manual_keys =
   }
 
 
+  # Scales with reversed items that were recoded using an observed range
+  observed_ranges <- character()
+
     list_scored <-
       purrr::map(scalenames, function(name) {
         keys <- keys_negative[[name]]
         if (exclude == TRUE) {
           subdf <- dataframe_exclude |> dplyr::select(starts_with(name))
         } else { subdf <- dataframe_items |> dplyr::select(starts_with(name)) }
-        out <- psych::scoreItems(keys = keys, subdf, impute = "none", ...)
+        score_args <- list(...)
+        if (any(grepl("^-", keys))) {
+          scored_items <- intersect(sub("^-", "", keys), names(subdf))
+          if (length(scored_items) == 0) scored_items <- names(subdf) # keys given as 1/-1
+          filled <- .fill_response_range(subdf[scored_items], score_args, name)
+          score_args <- filled$args
+          observed_ranges <<- c(observed_ranges, filled$observed)
+        }
+        out <- do.call(psych::scoreItems, c(list(keys = keys, items = subdf, impute = "none"), score_args))
         out$scores[] <-
           apply(out$scores, 2, function(a) {
             ifelse(is.nan(a), NA_real_, a)
           })
         return(out)
       })
+
+  .warn_observed_range(observed_ranges)
 
   names(list_scored) <- scalenames
   scores <- purrr::map2_dfc(list_scored, scalenames, function(scale, name) {

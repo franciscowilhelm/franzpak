@@ -54,8 +54,8 @@
 #' Reversed items are recoded as `min + max - response`. If `min` or `max` is not
 #' supplied via `...`, the range observed in the scale's items is used and a
 #' **warning** is issued, because scores are wrong if an endpoint of the response
-#' scale was never chosen. `min` and `max` apply to all scales in a call, so score
-#' scales with different response ranges in separate calls.
+#' scale was never chosen. `min` and `max` apply to all scales in a call, so if
+#' reversed items differ in their response range, score those scales in separate calls.
 #'
 #' @examples
 #' # Create some dummy data
@@ -318,13 +318,10 @@ scoreItemsMultiFast <- function(scalenames, dataframe, manual_keys = NULL, exclu
 
         # Catch potential errors from scoreFast (e.g., non-numeric data)
         out_scores <- tryCatch({
-          # Reversing needs the response range. Fall back to the observed range, as
-          # scoreFast does, but record it for the warning below.
-          if (any(negative_index[[name]]) && (is.null(score_args[["min"]]) || is.null(score_args[["max"]]))) {
-            observed <- range(as.matrix(score_args$items), na.rm = TRUE)
-            if (is.null(score_args[["min"]])) score_args$min <- observed[1]
-            if (is.null(score_args[["max"]])) score_args$max <- observed[2]
-            observed_ranges[name] <<- paste0(score_args$min, " to ", score_args$max)
+          if (any(negative_index[[name]])) {
+            filled <- .fill_response_range(score_args$items, score_args, name)
+            score_args <- filled$args
+            observed_ranges <<- c(observed_ranges, filled$observed)
           }
           do.call(psych::scoreFast, score_args)
         }, error = function(e) {
@@ -348,13 +345,7 @@ scoreItemsMultiFast <- function(scalenames, dataframe, manual_keys = NULL, exclu
       return(out_df)
     })
 
-  if (length(observed_ranges) > 0) {
-    warning("`min` and/or `max` not provided. Reversed items were recoded using the range observed in the data: ",
-            paste0(names(observed_ranges), " (", observed_ranges, ")", collapse = ", "),
-            ".\nScores are wrong if this is not the full response range. Please provide `min` and `max`, ",
-            "e.g. `min = 1, max = 5`. Score scales with different response ranges in separate calls.",
-            call. = FALSE)
-  }
+  .warn_observed_range(observed_ranges)
 
   # --- Aggregate Results ---
   # Combine the resulting single-column data frames

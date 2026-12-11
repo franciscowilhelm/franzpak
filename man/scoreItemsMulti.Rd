@@ -15,7 +15,8 @@ scoreItemsMulti(scalenames, dataframe, exclude = TRUE, manual_keys = NULL, ...)
 
 \item{manual_keys}{named list with manual keys, formatted like in \code{\link[psych:scoreItems]{psych::scoreItems()}}.}
 
-\item{...}{additional arguments to be passed to \code{\link[psych:scoreItems]{psych::scoreItems()}}.}
+\item{...}{additional arguments to be passed to \code{\link[psych:scoreItems]{psych::scoreItems()}}. Supply \code{min}
+and \code{max} (the lowest and highest possible response) if any items are reversed.}
 }
 \value{
 a list object holding scale scores and other information.
@@ -27,10 +28,18 @@ scoring multiple scales at once.
 \details{
 Note that, in line with the scoreItems function, scalenames is the first argument and data is the second argument.
 scoreItemsMulti always uses impute = "none" instead of the default impute="median" for \code{\link[psych:scoreItems]{psych::scoreItems()}}.
+
+Reversed items, whether detected automatically or set in \code{manual_keys}, are recoded
+as \code{min + max - response}. If \code{min} or \code{max} is not supplied via \code{...}, the range
+observed in the scale's items is used and a \strong{warning} is issued, because scores are
+wrong if an endpoint of the response scale was never chosen. \code{min} and \code{max} apply to
+all scales in a call, so if reversed items differ in their response range, score those
+scales in separate calls.
 }
 \examples{
 scalenames <- c("firstscale", "secondscale")
-scoreItemsMulti(scalenames, mc_items) # automatically detect reverse coded items
+# automatically detect reverse coded items; min and max give the response range
+scoreItemsMulti(scalenames, mc_items, min = -4, max = 4)
 # manually reverse items
 scoreItemsMulti(scalenames, mc_items,
                 manual_keys = list(
@@ -41,5 +50,6 @@ scoreItemsMulti(scalenames, mc_items,
                     "secondscale_4",
                     "-secondscale_5"
                   )
-                ))
+                ),
+                min = -4, max = 4)
 }

@@ -76,8 +76,8 @@ with any missing item on a scale are \code{NA} on that scale. Note that
 Reversed items are recoded as \code{min + max - response}. If \code{min} or \code{max} is not
 supplied via \code{...}, the range observed in the scale's items is used and a
 \strong{warning} is issued, because scores are wrong if an endpoint of the response
-scale was never chosen. \code{min} and \code{max} apply to all scales in a call, so score
-scales with different response ranges in separate calls.
+scale was never chosen. \code{min} and \code{max} apply to all scales in a call, so if
+reversed items differ in their response range, score those scales in separate calls.
 }
 \examples{
 # Create some dummy data
